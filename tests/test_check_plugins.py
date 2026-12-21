@@ -92,6 +92,52 @@ class CheckPlugins(unittest.TestCase):
                 s = make(t, f"---\nname: demo\n{desc}\n---\nbody\n")
                 self.assertTrue(any("`description`" in e for e in cp.check_skill(s)), desc)
 
+    def test_empty_description_with_trailing_comment_fails(self):
+        for desc in ("description: > # note", "description: # x", "description: |- # n", 'description: "" # x'):
+            with tempfile.TemporaryDirectory() as t:
+                s = make(t, f"---\nname: demo\n{desc}\n---\nbody\n")
+                self.assertTrue(any("`description`" in e for e in cp.check_skill(s)), desc)
+
+    def test_description_with_comment_after_body_passes(self):
+        for desc in ("description: >  # note\n  Use when x.", 'description: "Use # here" # c'):
+            with tempfile.TemporaryDirectory() as t:
+                s = make(t, f"---\nname: demo\n{desc}\n---\nbody\n")
+                self.assertEqual(cp.check_skill(s), [], desc)
+
+    def test_explicit_relative_paths_checked(self):
+        body = GOOD + "See `./reference/missing.md` and `../up.md`.\n"
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, body, ["reference/a.md", "reference/b.md"])
+            errs = cp.check_skill(s)
+            self.assertEqual(len(errs), 2, errs)
+            self.assertIn("./reference/missing.md", errs[0])
+
+    def test_explicit_relative_path_that_exists_passes(self):
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, GOOD + "See `./reference/a.md`.\n", ["reference/a.md", "reference/b.md"])
+            self.assertEqual(cp.check_skill(s), [])
+
+    def test_bare_local_file_name_checked(self):
+        body = GOOD + "Copy `template.sh` and `tempate.sh`; run `npm test`, see `package.json`.\n"
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, body, ["reference/a.md", "reference/b.md", "template.sh"])
+            errs = cp.check_skill(s)
+            self.assertEqual(len(errs), 1, errs)
+            self.assertIn("`tempate.sh`", errs[0])
+
+    def test_bare_name_ignored_when_skill_ships_no_such_file_type(self):
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, GOOD + "Edit `package.json` or `CONTEXT.md`.\n", ["reference/a.md", "reference/b.md"])
+            self.assertEqual(cp.check_skill(s), [])
+
+    def test_markdown_link_does_not_fall_back_to_plugin_root(self):
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, GOOD + "[README](README.md)\n", ["reference/a.md", "reference/b.md"])
+            (s.parents[2] / "README.md").write_text("x")  # plugin root, not the skill dir
+            errs = cp.check_skill(s)
+            self.assertEqual(len(errs), 1, errs)
+            self.assertIn("README.md", errs[0])
+
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as t:
             make(t, GOOD, ["reference/a.md"])

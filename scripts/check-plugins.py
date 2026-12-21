@@ -17,6 +17,22 @@ ALLOW = {("site-clone-parity", "references/lock.json")}
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 TICK_RE = re.compile(r"`((?:reference|references|scripts)/[^`\s]+)`")
+# Explicit relative paths (./x, ../x) and bare local file names such as `template.sh`.
+REL_RE = re.compile(r"`(\.{1,2}/[^`\s]+)`")
+BARE_RE = re.compile(r"`([A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:sh|py|json|ya?ml|txt|html|css|js|ts))`")
+
+
+def strip_comment(v):
+    """Drop a trailing YAML comment (` #...` or a leading `#`) outside quotes."""
+    quote = None
+    for i, c in enumerate(v):
+        if quote:
+            quote = None if c == quote else quote
+        elif c in "\"'":
+            quote = c
+        elif c == "#" and (i == 0 or v[i - 1] in " \t"):
+            return v[:i].rstrip()
+    return v
 
 
 def frontmatter(text):
@@ -31,7 +47,7 @@ def frontmatter(text):
             continue
         k, sep, v = line.partition(":")
         if sep:
-            key, v = k.strip(), v.strip()
+            key, v = k.strip(), strip_comment(v.strip())
             # A bare block indicator (`>`, `|-`) or empty quotes is not a value.
             fields[key] = "" if re.fullmatch(r"[>|][0-9+-]{0,2}|\"\"|''", v) else v
     return fields
@@ -50,13 +66,23 @@ def check_skill(skill_md):
             errors.append(f"{skill_md}: frontmatter missing `{key}`")
     # Skip code samples, keep line numbers. A fence starts a line; ``` inside prose is not one.
     body = re.sub(r"^[ \t>]*```.*?^[ \t>]*```", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S | re.M)
-    refs = []
+    refs, local = [], []
+    # A bare name like `template.sh` is checked only when the skill ships top-level files of
+    # that type (never `.md`: prose names files like CONTEXT.md that the user creates), so runtime outputs and generic names (`package.json`) in prose stay free.
+    shipped = {f.suffix[1:] for f in skill_dir.iterdir() if f.is_file() and f.suffix != ".md"}
     for n, line in enumerate(body.splitlines(), 1):
         for m in LINK_RE.finditer(line):
             t = m.group(1).split("#")[0]
             if t and not re.match(r"[a-z][a-z0-9+.-]*:|/", t):
-                refs.append((n, t))
+                local.append((n, t))  # links resolve against the skill dir only
         refs += [(n, m.group(1)) for m in TICK_RE.finditer(line)]
+        local += [(n, m.group(1)) for m in REL_RE.finditer(line)]
+        local += [(n, m.group(1)) for m in BARE_RE.finditer(line) if m.group(1).rsplit(".", 1)[1] in shipped]
+    for n, ref in local:
+        if (plugin, ref) in ALLOW:
+            continue
+        if not (skill_dir / ref.rstrip("/")).exists():
+            errors.append(f"{skill_md}: dangling reference `{ref}` (line {n})")
     for n, ref in refs:
         if (plugin, ref) in ALLOW:
             continue
