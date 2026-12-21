@@ -40,6 +40,58 @@ class CheckPlugins(unittest.TestCase):
             s = make(t, "---\nname: demo\n---\nbody\n")
             self.assertTrue(any("description" in e for e in cp.check_skill(s)))
 
+    def test_dangling_backtick_reference(self):
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, GOOD, ["reference/b.md"])
+            errs = cp.check_skill(s)
+            self.assertEqual(len(errs), 1)
+            self.assertIn("reference/a.md", errs[0])
+
+    def test_code_fences_skipped_and_line_numbers_kept(self):
+        body = GOOD + "```md\nSee `reference/c.md` and [d](reference/d.md).\n```\n[e](reference/e.md)\n"
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, body, ["reference/a.md", "reference/b.md"])
+            errs = cp.check_skill(s)
+            self.assertEqual(len(errs), 1)
+            self.assertIn("`reference/e.md` (line 9)", errs[0])
+
+    def test_inline_triple_backtick_does_not_hide_later_links(self):
+        body = GOOD + "Use ``` to open a fence.\n\n[e](reference/e.md)\n\n```\ncode\n```\n"
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, body, ["reference/a.md", "reference/b.md"])
+            errs = cp.check_skill(s)
+            self.assertEqual(len(errs), 1)
+            self.assertIn("`reference/e.md` (line 8)", errs[0])
+
+    def test_urls_and_anchors_are_not_file_references(self):
+        body = GOOD + "[u](https://example.com/x.md) [m](mailto:a@example.com) [s](#top) [a](reference/a.md#top)\n"
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, body, ["reference/a.md", "reference/b.md"])
+            self.assertEqual(cp.check_skill(s), [])
+
+    def test_missing_name(self):
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, "---\ndescription: A demo\n---\nbody\n")
+            self.assertTrue(any("`name`" in e for e in cp.check_skill(s)))
+
+    def test_no_frontmatter(self):
+        with tempfile.TemporaryDirectory() as t:
+            s = make(t, "# Demo\n\nbody\n")
+            self.assertTrue(any("no frontmatter" in e for e in cp.check_skill(s)))
+
+    def test_multiline_descriptions_pass(self):
+        for desc in ("description: >\n  Use when x.\n  Also y.", "description: |-\n  Use when x.",
+                     "description:\n  Use when x.\n  Also y.", 'description: "Use when: x"'):
+            with tempfile.TemporaryDirectory() as t:
+                s = make(t, f"---\nname: demo\n{desc}\n---\nbody\n")
+                self.assertEqual(cp.check_skill(s), [], desc)
+
+    def test_empty_descriptions_fail(self):
+        for desc in ("description:", "description: >", "description: >-\n", 'description: ""', "description: ''"):
+            with tempfile.TemporaryDirectory() as t:
+                s = make(t, f"---\nname: demo\n{desc}\n---\nbody\n")
+                self.assertTrue(any("`description`" in e for e in cp.check_skill(s)), desc)
+
     def test_main_exit_codes(self):
         with tempfile.TemporaryDirectory() as t:
             make(t, GOOD, ["reference/a.md"])

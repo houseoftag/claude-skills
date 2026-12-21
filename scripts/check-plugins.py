@@ -23,11 +23,17 @@ def frontmatter(text):
     m = re.match(r"---\r?\n(.*?)\r?\n---", text, re.S)
     if not m:
         return None
-    fields = {}
+    fields, key = {}, None
     for line in m.group(1).splitlines():
+        if line.startswith((" ", "\t")):
+            if key:  # continuation of a folded, literal or plain multi-line value
+                fields[key] = f"{fields[key]} {line.strip()}".strip()
+            continue
         k, sep, v = line.partition(":")
-        if sep and not line.startswith((" ", "\t")):
-            fields[k.strip()] = v.strip()
+        if sep:
+            key, v = k.strip(), v.strip()
+            # A bare block indicator (`>`, `|-`) or empty quotes is not a value.
+            fields[key] = "" if re.fullmatch(r"[>|][0-9+-]{0,2}|\"\"|''", v) else v
     return fields
 
 
@@ -42,7 +48,8 @@ def check_skill(skill_md):
     for key in ("name", "description"):
         if not fm.get(key):
             errors.append(f"{skill_md}: frontmatter missing `{key}`")
-    body = re.sub(r"```.*?```", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)  # skip code samples, keep line numbers
+    # Skip code samples, keep line numbers. A fence starts a line; ``` inside prose is not one.
+    body = re.sub(r"^[ \t>]*```.*?^[ \t>]*```", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S | re.M)
     refs = []
     for n, line in enumerate(body.splitlines(), 1):
         for m in LINK_RE.finditer(line):
