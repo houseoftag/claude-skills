@@ -28,6 +28,14 @@ MARKETPLACE="$REPO_ROOT/.claude-plugin/marketplace.json"
 YEAR_MONTH="$(date +%Y.%-m)"
 VERSION="${YEAR_MONTH}.0"
 
+# Validate name (it becomes a directory name and a JSON value).
+# The characters are listed one by one: in a UTF-8 locale the ranges a-z and
+# 0-9 also match letters and digits outside ASCII (for example "é" and "²").
+if ! [[ "$SKILL_NAME" =~ ^[abcdefghijklmnopqrstuvwxyz0123456789-]+$ ]]; then
+    echo "Error: skill name must match ^[a-z0-9-]+\$ (got '$SKILL_NAME')"
+    exit 1
+fi
+
 # Check if plugin already exists
 if [ -d "$PLUGIN_DIR" ]; then
     echo "Error: Plugin '$SKILL_NAME' already exists at $PLUGIN_DIR"
@@ -38,18 +46,22 @@ fi
 mkdir -p "$PLUGIN_DIR/.claude-plugin"
 mkdir -p "$PLUGIN_DIR/skills/$SKILL_NAME"
 
-# Create plugin.json
-cat > "$PLUGIN_DIR/.claude-plugin/plugin.json" << EOF
-{
-  "name": "$SKILL_NAME",
-  "version": "$VERSION",
-  "description": "$DESCRIPTION",
-  "author": {
-    "name": "Tag Vinzant"
-  },
-  "keywords": ["$SKILL_NAME"]
+# Create plugin.json (values go through the environment so quotes are safe)
+SKILL_NAME="$SKILL_NAME" DESCRIPTION="$DESCRIPTION" VERSION="$VERSION" \
+PLUGIN_JSON="$PLUGIN_DIR/.claude-plugin/plugin.json" python3 -c "
+import json, os
+
+plugin = {
+    'name': os.environ['SKILL_NAME'],
+    'version': os.environ['VERSION'],
+    'description': os.environ['DESCRIPTION'],
+    'author': {'name': 'Tag Vinzant'},
+    'keywords': [os.environ['SKILL_NAME']],
 }
-EOF
+with open(os.environ['PLUGIN_JSON'], 'w') as f:
+    json.dump(plugin, f, indent=2)
+    f.write('\n')
+"
 
 # Create stub SKILL.md
 cat > "$PLUGIN_DIR/skills/$SKILL_NAME/SKILL.md" << EOF
@@ -65,27 +77,30 @@ TODO: Write skill instructions here.
 EOF
 
 # Add to marketplace.json
-python3 -c "
-import json
+SKILL_NAME="$SKILL_NAME" DESCRIPTION="$DESCRIPTION" VERSION="$VERSION" \
+MARKETPLACE="$MARKETPLACE" python3 -c "
+import json, os
 
-with open('$MARKETPLACE', 'r') as f:
+path = os.environ['MARKETPLACE']
+name = os.environ['SKILL_NAME']
+with open(path, 'r') as f:
     data = json.load(f)
 
 # Check not already registered
 for p in data['plugins']:
-    if p['name'] == '$SKILL_NAME':
+    if p['name'] == name:
         print('Already registered in marketplace.json')
         exit(0)
 
 data['plugins'].append({
-    'name': '$SKILL_NAME',
-    'description': '$DESCRIPTION',
-    'version': '$VERSION',
-    'source': './plugins/$SKILL_NAME',
-    'category': 'development'
+    'name': name,
+    'description': os.environ['DESCRIPTION'],
+    'version': os.environ['VERSION'],
+    'source': './plugins/' + name,
+    'category': 'development',
 })
 
-with open('$MARKETPLACE', 'w') as f:
+with open(path, 'w') as f:
     json.dump(data, f, indent=2)
     f.write('\n')
 "
