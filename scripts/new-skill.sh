@@ -28,8 +28,10 @@ MARKETPLACE="$REPO_ROOT/.claude-plugin/marketplace.json"
 YEAR_MONTH="$(date +%Y.%-m)"
 VERSION="${YEAR_MONTH}.0"
 
-# Validate name (it becomes a directory name and a JSON value)
-if ! [[ "$SKILL_NAME" =~ ^[a-z0-9-]+$ ]]; then
+# Validate name (it becomes a directory name and a JSON value).
+# The characters are listed one by one: in a UTF-8 locale the ranges a-z and
+# 0-9 also match letters and digits outside ASCII (for example "é" and "²").
+if ! [[ "$SKILL_NAME" =~ ^[abcdefghijklmnopqrstuvwxyz0123456789-]+$ ]]; then
     echo "Error: skill name must match ^[a-z0-9-]+\$ (got '$SKILL_NAME')"
     exit 1
 fi
