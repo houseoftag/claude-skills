@@ -103,4 +103,4 @@ Common diagnostic codes:
 
 See `reference/lsp-config.md` for `.lsp.json` setup, stubs, diagnostics settings, and troubleshooting.
 
-For WordPress-specific Intelephense configuration (stubs, includePaths, false positives), see the **wordpress** skill's `reference/intelephense-wordpress.md`.
+For WordPress, add the `wordpress` stub to `stubs`; the Stubs section of `reference/lsp-config.md` explains how.
