@@ -40,14 +40,12 @@ W, H = 640, 360                       # analysis frame size
 class Tracker:
     """Frame-to-frame global motion (similarity) on ~640 px grayscale frames."""
 
-    def __init__(self, w=W, h=H):
-        self.w, self.h = w, h
-        self.c = np.array([(w - 1) / 2, (h - 1) / 2])
+    def __init__(self):
+        self.c = np.array([(W - 1) / 2, (H - 1) / 2])
         self.prev = None
         self.cum = np.zeros(4)
         self.rows = []
         self.inliers = []
-        self.dups = []             # True where the frame repeats the previous one (24p source on a 30p timeline)
 
     def _detect(self, g):
         return cv2.goodFeaturesToTrack(g, maxCorners=500, qualityLevel=0.01, minDistance=10, blockSize=7)
@@ -57,7 +55,6 @@ class Tracker:
             self.prev = g
             self.rows.append(self.cum.copy())
             self.inliers.append(0)
-            self.dups.append(False)
             return
         step = np.zeros(4)
         n_in = 0
@@ -88,7 +85,6 @@ class Tracker:
         self.cum = self.cum + step
         self.rows.append(self.cum.copy())
         self.inliers.append(n_in)
-        self.dups.append(dup)
         self.prev = g
 
     def params(self):

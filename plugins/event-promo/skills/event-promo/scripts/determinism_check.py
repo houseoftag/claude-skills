@@ -35,9 +35,9 @@ import tempfile
 import numpy as np
 
 
-def run_chain(video, vf, out, start, frames, out_pix_fmt, ffmpeg_extra=()):
+def run_chain(video, vf, out, start, frames, out_pix_fmt):
     cmd = ['ffmpeg', '-v', 'error', '-y', '-nostdin', '-ss', f'{start:.4f}', '-i', video, '-an', '-vf', vf,
-           '-frames:v', str(frames), '-fps_mode', 'passthrough', '-pix_fmt', out_pix_fmt, '-f', 'rawvideo', *ffmpeg_extra, out]
+           '-frames:v', str(frames), '-fps_mode', 'passthrough', '-pix_fmt', out_pix_fmt, '-f', 'rawvideo', out]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f'ffmpeg failed:\n{r.stderr[-600:]}\ncommand: {" ".join(cmd)}')

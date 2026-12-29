@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build FCPXML + preview mp4 for one sequence in edl.json. Usage: build_seq.py <seq_index>"""
-import json, math, subprocess, sys, os
+import json, subprocess, sys, os
 from fractions import Fraction
 
 SP = os.path.dirname(os.path.abspath(__file__))

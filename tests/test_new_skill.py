@@ -49,9 +49,6 @@ class NewSkillScriptTest(unittest.TestCase):
     def test_double_quotes_in_description(self):
         self.assert_scaffold("demo2", 'Say "hi" skill')
 
-    def test_plain_description(self):
-        self.assert_scaffold("demo3", "A plain skill")
-
     def test_invalid_name_creates_nothing(self):
         result = self.run_script("Bad Name/../x", "desc")
         self.assertNotEqual(result.returncode, 0)

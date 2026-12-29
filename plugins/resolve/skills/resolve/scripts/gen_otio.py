@@ -46,7 +46,7 @@ def gap(dur_sec):
 def track(name, kind, items):
     return {"OTIO_SCHEMA": "Track.1", "name": name, "kind": kind, "children": items}
 
-def seg_items(segs, video=True):
+def seg_items(segs):
     items, cursor = [], 0.0
     for s in segs:
         tl_in = s["tl_in"]
